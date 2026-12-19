@@ -35,6 +35,7 @@ import { useCommandStore } from "@/stores/command-store";
 import { useSidebarStore } from "@/stores/sidebar-store";
 import {
   buildNav,
+  pagesForUser,
   isActive,
   isGroup,
   type NavGroup,
@@ -318,13 +319,10 @@ function MenuSearch({
 export function SidebarNav({ collapsed, onNavigate }: NavProps) {
   const router = useRouter();
   const pages = useAuthStore((s) => s.pages);
-  const teamSize = useAuthStore((s) => s.user?.team_size ?? 0);
+  const user = useAuthStore((s) => s.user);
   const openPalette = useCommandStore((s) => s.setPalette);
   const [query, setQuery] = useState<string | null>(null); // null = search closed
-  // "My Team" only for people someone reports to
-  const nav = buildNav(
-    teamSize ? pages : pages.filter((p) => p.slug !== "my-team"),
-  );
+  const nav = buildNav(pagesForUser(pages, user));
   const searching = !collapsed && Boolean(query?.trim());
   const shown = searching ? filterNav(nav, query!) : nav;
 

@@ -11,9 +11,21 @@ import { audit } from "../../utils/audit.js";
 const text = (max: number) => z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().max(max));
 
 export const settingsSchema = z.object({
-  pricePerEmployee: z.coerce.number().min(0, "Price can't be negative").max(100000),
   trialDays: z.coerce.number().int().min(0).max(365, "At most 365 days"),
-  razorpayPlanId: text(60),
+  trialSeats: z.coerce.number().int().min(1, "At least 1 employee").max(100_000),
+  // Payments (Platform → Plans & payments)
+  paymentsEnabled: z.boolean(), // off = nobody can start a new checkout; running plans carry on
+  graceDays: z.coerce.number().int().min(0).max(30, "At most 30 days"),
+  // Seats are sold in bands (up to 25, 50, 100 … employees) or as any exact number
+  seatMode: z.enum(["bands", "exact"]),
+  seatBands: z
+    .array(z.coerce.number().int().min(1, "A band needs at least 1 employee").max(100_000))
+    .min(1, "Add at least one band")
+    .max(15, "At most 15 bands")
+    .refine((b) => b.every((n, i) => i === 0 || n > b[i - 1]!), "Each band must be bigger than the one before"),
+  annualMonths: z.coerce.number().int().min(0).max(12, "At most 12 months"), // a year costs this many months; 0 = no yearly plan
+  gstEnabled: z.boolean(),
+  gstPercent: z.coerce.number().min(0).max(40, "At most 40%"),
   newCompanyModules: z.array(z.string()).refine((m) => m.every((k) => MODULE_KEYS.includes(k)), "Unknown module"),
   inviteLinkHours: z.coerce.number().int().min(1).max(720, "At most 30 days"),
   sessionIdleMinutes: z.coerce.number().int().min(5, "At least 5 minutes").max(480),
@@ -28,9 +40,15 @@ export type PlatformSettings = z.infer<typeof settingsSchema>;
 
 // What the code used before these were editable
 const DEFAULTS: PlatformSettings = {
-  pricePerEmployee: env.PRICE_PER_EMPLOYEE,
   trialDays: env.TRIAL_DAYS,
-  razorpayPlanId: env.RAZORPAY_PLAN_ID ?? "",
+  trialSeats: 25,
+  paymentsEnabled: true,
+  graceDays: 3,
+  seatMode: "bands",
+  seatBands: [25, 50, 100, 200, 500],
+  annualMonths: 10,
+  gstEnabled: false, // only a GST-registered business may collect it
+  gstPercent: 18,
   newCompanyModules: [...MODULE_KEYS],
   inviteLinkHours: env.INVITE_TTL_HOURS,
   sessionIdleMinutes: env.SESSION_IDLE_MIN,

@@ -73,7 +73,7 @@ export async function createCompanyForUser(owner: Owner, input: CreateCompanyInp
 
     // Free trial — billing starts once they subscribe from the Billing page
     const settings = platform();
-    await createTrialSubscription(company.id, settings.trialDays, tx, settings.pricePerEmployee);
+    await createTrialSubscription(company.id, settings.trialDays, tx);
     // Modules the Super Admin keeps off for new companies
     const off = MODULE_KEYS.filter((k) => !settings.newCompanyModules.includes(k));
     if (off.length) await tx.insert(companyModules).values(off.map((k) => ({ company_id: company.id, module_key: k, is_enabled: false })));

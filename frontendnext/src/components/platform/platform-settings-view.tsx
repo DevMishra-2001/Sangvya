@@ -2,7 +2,7 @@
 
 // Super Admin: platform-wide values that used to live in code (price, trial, link expiry, banner …)
 import { useEffect, useState } from "react";
-import { CreditCard, LifeBuoy, Megaphone, RotateCcw, Save, ShieldCheck, Building2 } from "lucide-react";
+import { LifeBuoy, Megaphone, RotateCcw, Save, ShieldCheck, Building2 } from "lucide-react";
 import { FormField } from "@/components/common/form-field";
 import { FormCard, FormGrid } from "@/components/common/form-layout";
 import { MultiSelect } from "@/components/common/multi-select";
@@ -77,23 +77,9 @@ export function PlatformSettingsView() {
         className="mb-0"
       />
 
-      <FormCard title="Pricing & trial" icon={CreditCard}>
-        <FormGrid>
-          <FormField label="Price per employee / month (₹)" htmlFor="ps-price" description={hint("pricePerEmployee") ?? "For new companies. Change one company's price from Companies."}>
-            <Input id="ps-price" min={0} step="0.5" {...num("pricePerEmployee")} />
-          </FormField>
-          <FormField label="Free trial (days)" htmlFor="ps-trial" description={hint("trialDays") ?? "Given to every new company."}>
-            <Input id="ps-trial" min={0} max={365} {...num("trialDays")} />
-          </FormField>
-          <FormField label="Razorpay plan ID" htmlFor="ps-plan" span="md" description="Razorpay charges the plan's own price — after changing the price, create a matching plan in Razorpay and paste its ID here.">
-            <Input id="ps-plan" value={form.razorpayPlanId} onChange={(e) => set("razorpayPlanId", e.target.value)} placeholder="plan_…" />
-          </FormField>
-        </FormGrid>
-      </FormCard>
-
       <FormCard title="New companies" icon={Building2}>
         <FormGrid>
-          <FormField label="Modules switched on" htmlFor="ps-mods" span="lg" description="What a newly created company gets. Change existing companies from the Companies page.">
+          <FormField label="Modules in the free trial" htmlFor="ps-mods" span="lg" description="Once a company picks a plan, the plan decides. Plans, prices, trial length and payments are in Plans & payments.">
             <MultiSelect id="ps-mods" value={form.newCompanyModules} onChange={(v) => set("newCompanyModules", v)} options={data.modules.map((m) => ({ value: m.key, label: m.name }))} placeholder="Only the core (no extra modules)" />
           </FormField>
         </FormGrid>

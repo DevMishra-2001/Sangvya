@@ -28,6 +28,7 @@ import {
 } from "./modules/leaves/leaves.route.js";
 import { pageRoutes } from "./modules/pages/pages.route.js";
 import { platformCompanyRoutes } from "./modules/platform/platformCompanies.route.js";
+import { platformPlanRoutes } from "./modules/platform/platformPlans.route.js";
 import {
   platformAuditRoutes,
   platformBroadcastRoutes,
@@ -52,6 +53,7 @@ import { customRoleRoutes } from "./modules/roles/customRoles.route.js";
 import { recruitmentRoutes } from "./modules/recruitment/recruitment.route.js";
 import { expenseRoutes } from "./modules/expenses/expenses.route.js";
 import { selfRoutes } from "./modules/self/self.route.js";
+import { teamRoutes } from "./modules/team/team.route.js";
 import { settingsRoutes } from "./modules/settings/settings.route.js";
 import { ticketRoutes } from "./modules/tickets/tickets.route.js";
 import { searchRoutes } from "./modules/search/search.route.js";
@@ -114,6 +116,7 @@ app.use("/api/performance", performanceRoutes);
 app.use("/api/billing", billingRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/me", selfRoutes);
+app.use("/api/team", teamRoutes);
 app.use("/api/holidays", holidayRoutes);
 app.use("/api/tickets", ticketRoutes);
 app.use("/api/search", searchRoutes);
@@ -127,6 +130,7 @@ app.use("/api/platform/companies", platformCompanyRoutes);
 app.use("/api/platform/audit", platformAuditRoutes);
 app.use("/api/platform/overview", platformOverviewRoutes);
 app.use("/api/platform/settings", platformSettingsRoutes);
+app.use("/api/platform/plans", platformPlanRoutes);
 app.use("/api/platform/insights", platformInsightsRoutes);
 app.use("/api/platform/health", platformHealthRoutes);
 app.use("/api/platform/broadcast", platformBroadcastRoutes);

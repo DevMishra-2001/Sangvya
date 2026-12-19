@@ -1,6 +1,7 @@
 // Task Tracker (kanban per employee) and Ticket Calendar (month view + project summary)
 import { and, asc, between, eq, gte, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "../../config/db.js";
+import { disabledModules } from "../pages/access.service.js";
 import { companies, employees, holidays, ticketEvents, ticketProjects, ticketSettings, ticketStatuses, ticketTimeLogs, tickets } from "../../db/schema.js";
 import { can } from "../../utils/can.js";
 import { ForbiddenError, NotFoundError } from "../../utils/httpErrors.js";
@@ -175,6 +176,7 @@ export async function autoCloseTickets() {
     .limit(500);
   let closed = 0;
   for (const r of rows) {
+    if ((await disabledModules(r.company_id)).has("tickets")) continue;
     const [target] = await db
       .select({ id: ticketStatuses.id, name: ticketStatuses.name })
       .from(ticketStatuses)

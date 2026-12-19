@@ -166,7 +166,7 @@ export function CompanyDetailsSheet({ companyId, onClose }: { companyId: Id | nu
 
               {current?.full && (
                 <CompanyAccountPanel
-                  key={`${c.id}-${c.trial_ends_at}-${c.price_per_employee}`}
+                  key={`${c.id}-${c.trial_ends_at}-${c.pricing_mode}-${c.price_per_employee}-${c.min_monthly}-${JSON.stringify(c.price_slabs)}-${c.plan_id}-${c.paid_seats}-${c.current_period_end}-${c.discount_percent}-${c.trial_seats}`}
                   data={{ ...current.full, company: c }}
                   onChange={(full) => setState((s) => (s && s.id === companyId ? { ...s, company: full.company, modules: full.modules, full } : s))}
                 />
@@ -179,7 +179,10 @@ export function CompanyDetailsSheet({ companyId, onClose }: { companyId: Id | nu
                     {current.modules.map((m) => (
                       <label key={m.key} className="flex cursor-pointer items-center justify-between gap-4 py-2">
                         <span className="min-w-0">
-                          <span className="block text-sm font-medium">{m.name}</span>
+                          <span className="block text-sm font-medium">
+                            {m.name}
+                            {m.exception && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-2xs font-normal text-warning">{m.enabled ? "Added for this company" : "Blocked for this company"}</span>}
+                          </span>
                           <span className="block text-xs text-muted-foreground">{m.description}</span>
                         </span>
                         <span className="flex items-center gap-2">
@@ -189,7 +192,7 @@ export function CompanyDetailsSheet({ companyId, onClose }: { companyId: Id | nu
                       </label>
                     ))}
                   </div>
-                  <p className="mt-1.5 text-xs text-muted-foreground">Switching a module off hides its pages and blocks its actions for everyone in this company.</p>
+                  <p className="mt-1.5 text-xs text-muted-foreground">These start from the company&apos;s plan. Switching one here is an exception for this company only: it stays even if the plan changes.</p>
                 </section>
               )}
 

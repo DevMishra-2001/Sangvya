@@ -295,6 +295,34 @@
       "when": 1795089523791,
       "tag": "0041_letterhead_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1795112774354,
+      "tag": "0042_pricing_slabs",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1795965227866,
+      "tag": "0043_team_menu",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796050664902,
+      "tag": "0044_min_monthly",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797662112417,
+      "tag": "0045_plans_and_seats",
+      "breakpoints": true
     }
   ]
 }

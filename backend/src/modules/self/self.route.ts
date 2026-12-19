@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { currentUser, tenant } from "../../utils/requestContext.js";
-import { myTeam } from "./team.service.js";
+import { myTeam } from "../team/team.service.js";
 import { myPayslips } from "../payroll/payroll.service.js";
 import { payslipPdfHandler } from "../payroll/payroll.controller.js";
 import { cancelCorrection, myCorrections, requestCorrection } from "../attendance/corrections.service.js";

@@ -16,6 +16,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useCommandStore } from "@/stores/command-store";
 import {
   buildNav,
+  pagesForUser,
   isActive,
   isGroup,
   type NavGroup,
@@ -148,11 +149,11 @@ function NavSearch() {
 export function TopNav() {
   const pathname = usePathname();
   const pages = useAuthStore((s) => s.pages);
-  const teamSize = useAuthStore((s) => s.user?.team_size ?? 0);
+  const user = useAuthStore((s) => s.user);
   const nav = useMemo(
     () =>
-      buildNav(teamSize ? pages : pages.filter((p) => p.slug !== "my-team")),
-    [pages, teamSize],
+      buildNav(pagesForUser(pages, user)),
+    [pages, user],
   );
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });

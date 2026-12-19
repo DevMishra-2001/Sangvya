@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Users } from "lucide-react";
-import { EmptyState, NotLinkedState } from "@/components/common/empty-state";
+import { EmptyState } from "@/components/common/empty-state";
 import { PageHeader } from "@/components/common/page-header";
 import { PersonAvatar } from "@/components/common/person-avatar";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -12,31 +12,21 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { run } from "@/lib/api/run";
 import { fmtDate, fmtTime } from "@/lib/format";
-import { selfService } from "@/lib/services/self";
-import type { MyTeam, TeamDayState } from "@/lib/types";
-import { useUser } from "@/stores/auth-store";
+import { teamService } from "@/lib/services/team";
+import type { Id, MyTeam, TeamDayState } from "@/lib/types";
 import { useLeaveTypes } from "@/stores/leave-types-store";
-
-const STATE: Record<TeamDayState, { label: string; tone: "success" | "warning" | "info" | "neutral" }> = {
-  in: { label: "In", tone: "success" },
-  late: { label: "Late", tone: "warning" },
-  out: { label: "Checked out", tone: "neutral" },
-  leave: { label: "On leave", tone: "info" },
-  not_in: { label: "Not in yet", tone: "neutral" },
-};
+import { MemberSheet } from "./member-sheet";
+import { DAY_STATE } from "./team-shared";
 
 // A manager's team: everyone whose "Reports to" is me — today's attendance, who's on leave, and leave requests waiting for my decision.
 export function MyTeamView() {
   const leaveTypes = useLeaveTypes();
-  const user = useUser();
   const [team, setTeam] = useState<MyTeam | null>(null);
+  const [open, setOpen] = useState<Id | null>(null);
 
   useEffect(() => {
-    if (!user.employee_id) return;
-    run(selfService.team).then((r) => r.ok && setTeam(r.data));
-  }, [user.employee_id]);
-
-  if (!user.employee_id) return <NotLinkedState />;
+    run(teamService.members).then((r) => r.ok && setTeam(r.data));
+  }, []);
 
   const showAttendance = team?.members.some((m) => m.today) ?? false;
   const showLeave = team?.pendingLeaves !== null && team?.pendingLeaves !== undefined;
@@ -45,7 +35,7 @@ export function MyTeamView() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title="My Team"
+        title="Team members"
         description="People who report to you. You approve their leave, and you get an email when their day is short or they forget to check out."
         className="mb-0"
       />
@@ -62,17 +52,17 @@ export function MyTeamView() {
             </StatusBadge>
             {showAttendance &&
               (["in", "late", "out", "leave", "not_in"] as const).map((s) => (
-                <StatusBadge key={s} tone={STATE[s].tone} className="normal-case">
-                  {STATE[s].label}: {count(s)}
+                <StatusBadge key={s} tone={DAY_STATE[s].tone} className="normal-case">
+                  {DAY_STATE[s].label}: {count(s)}
                 </StatusBadge>
               ))}
             {!!team.pendingCorrections && (
-              <Link href="/my-attendance/corrections" className="flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+              <Link href="/my-team/approvals" className="flex items-center gap-1 text-sm font-medium text-primary hover:underline">
                 {team.pendingCorrections} correction{team.pendingCorrections === 1 ? "" : "s"} to review <ArrowRight className="size-3.5" />
               </Link>
             )}
             {showLeave && !!team.pendingLeaves && (
-              <Link href="/leave" className="ml-auto flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+              <Link href="/my-team/approvals" className="ml-auto flex items-center gap-1 text-sm font-medium text-primary hover:underline">
                 {team.pendingLeaves} leave request{team.pendingLeaves === 1 ? "" : "s"} waiting for you <ArrowRight className="size-3.5" />
               </Link>
             )}
@@ -96,7 +86,9 @@ export function MyTeamView() {
                       <span className="flex items-center gap-2.5">
                         <PersonAvatar name={m.name} photoUrl={m.photo_url} />
                         <span className="min-w-0">
-                          <span className="block truncate">{m.name}</span>
+                          <button type="button" onClick={() => setOpen(m.id)} className="block max-w-full truncate text-left hover:text-primary hover:underline">
+                            {m.name}
+                          </button>
                           {m.status === "notice" && <span className="block text-xs text-warning">On notice · last day {fmtDate(m.exit_date)}</span>}
                         </span>
                       </span>
@@ -105,8 +97,8 @@ export function MyTeamView() {
                     {showAttendance && (
                       <TableCell>
                         {m.today && (
-                          <StatusBadge tone={STATE[m.today.state].tone} className="normal-case">
-                            {STATE[m.today.state].label}
+                          <StatusBadge tone={DAY_STATE[m.today.state].tone} className="normal-case">
+                            {DAY_STATE[m.today.state].label}
                             {m.on_leave && ` · ${leaveTypes.short(m.on_leave.leave_type)} till ${fmtDate(m.on_leave.until)}`}
                           </StatusBadge>
                         )}
@@ -125,6 +117,7 @@ export function MyTeamView() {
           </Card>
         </>
       )}
+      {open !== null && <MemberSheet key={open} id={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

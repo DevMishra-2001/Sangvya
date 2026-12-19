@@ -10,6 +10,7 @@ import { passwordError } from "../../../utils/passwordPolicy.js";
 import { normalizePhone } from "../../../utils/phone.js";
 import { readSheet, sheetFormat } from "../../../utils/sheetReader.js";
 import { syncSubscriptionQuantity } from "../../billing/billing.service.js";
+import { withSeats } from "../../billing/seats.service.js";
 import { findOrCreateDepartment } from "../../departments/departments.service.js";
 import { findOrCreateDesignation } from "../../designations/designations.service.js";
 import { createUser } from "../../users/users.service.js";
@@ -328,7 +329,7 @@ export async function runImport(companyId: number, actor: Express.AuthUser, file
   // All employees in one transaction: insert, then link managers
   const indexOf = new Map(planned.map((p, i) => [p, i]));
   const idByIndex = new Map<number, number>();
-  await db.transaction(async (tx) => {
+  await withSeats(companyId, ready.length, async (tx) => {
     for (let start = 0; start < ready.length; start += 200) {
       const chunk = ready.slice(start, start + 200);
       const inserted = await tx

@@ -1,42 +1,47 @@
 "use client";
 
 import { useEffect } from "react";
-import Script from "next/script";
-import { CreditCard, ExternalLink, Receipt } from "lucide-react";
+import { AlertTriangle, CalendarClock, Receipt } from "lucide-react";
+import { ConfirmAction } from "@/components/common/confirm-button";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageHeader } from "@/components/common/page-header";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fmtDate, inr } from "@/lib/format";
+import type { BillingStatus } from "@/lib/types";
 import { useCan } from "@/stores/auth-store";
 import { useBillingStore } from "@/stores/billing-store";
+import { PlanPicker } from "./plan-picker";
 
-function Figure({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div>
-      <div className="mb-1 text-xs text-muted-foreground">{label}</div>
-      <div className="text-lg font-semibold tabular-nums">{value}</div>
-    </div>
-  );
+const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+
+// What happens next, in one line
+function renewal(s: BillingStatus) {
+  if (s.status === "trial") return s.isTrialExpired ? "Your free trial has ended. Pick a plan to carry on." : `Free trial with every feature, ${days(s.trialDaysLeft)} left.`;
+  if (s.status === "past_due") return "Your last payment didn't go through. Pay again below to avoid losing access.";
+  if (s.status === "cancelled") return "Your plan has ended. Pick one below to carry on.";
+  if (!s.periodEnd) return "No renewal: nothing to pay.";
+  if (s.cancelAtPeriodEnd) return `Ends on ${fmtDate(s.periodEnd)} and won't renew.`;
+  return s.autoRenews ? `Renews by itself on ${fmtDate(s.periodEnd)}.` : `Paid until ${fmtDate(s.periodEnd)}. It doesn't renew by itself.`;
 }
 
 export function BillingView() {
   const canManage = useCan()("billing.manage");
-  const status = useBillingStore((s) => s.status);
-  const invoices = useBillingStore((s) => s.invoices);
-  const load = useBillingStore((s) => s.load);
-  const subscribe = useBillingStore((s) => s.subscribe);
-  const cancel = useBillingStore((s) => s.cancel);
+  const s = useBillingStore((x) => x.status);
+  const invoices = useBillingStore((x) => x.invoices);
+  const load = useBillingStore((x) => x.load);
+  const cancel = useBillingStore((x) => x.cancel);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  if (!status) {
+  if (!s) {
     return (
       <div>
         <PageHeader title="Billing" />
@@ -44,63 +49,79 @@ export function BillingView() {
       </div>
     );
   }
-
-  const { subscription, employeeCount, pricePerEmployee, monthlyAmount, trialDaysLeft, isTrialExpired } = status;
-  const isTrial = subscription.status === "trial";
-  const isActive = subscription.status === "active";
-  const isPastDue = subscription.status === "past_due";
+  const left = s.seatLimit === null ? null : Math.max(0, s.seatLimit - s.employeeCount);
+  const nearlyFull = left !== null && s.seatLimit! > 0 && s.employeeCount / s.seatLimit! >= 0.9;
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Razorpay Checkout opens from here when subscribing */}
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
       <PageHeader title="Billing" className="mb-0" />
 
       <Card>
         <CardHeader>
           <CardDescription>Current plan</CardDescription>
-          <CardTitle className="text-2xl">{inr(pricePerEmployee)} / employee / month</CardTitle>
+          <CardTitle className="text-2xl">{s.plan ? s.plan.name : s.legacy ? `${inr(s.legacy.monthlyAmount)} / month` : "Free trial"}</CardTitle>
+          {s.plan && (
+            <CardDescription>
+              {s.plan.amount > 0 ? `${inr(s.plan.amount)} a ${s.plan.interval}${s.gstPercent > 0 ? " + GST" : ""}` : "Free"}
+            </CardDescription>
+          )}
           <CardAction>
-            <StatusBadge status={subscription.status} />
+            <StatusBadge status={s.status} />
           </CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Figure label="Employees billed" value={employeeCount} />
-            <Figure label="Monthly amount" value={inr(monthlyAmount)} />
-            <Figure
-              label={isTrial ? "Trial ends in" : "Renews"}
-              value={isTrial ? (isTrialExpired ? "Expired" : `${trialDaysLeft} day${trialDaysLeft === 1 ? "" : "s"}`) : fmtDate(subscription.current_period_end)}
-            />
-          </div>
-          {isTrial && (
-            <p className="text-sm text-muted-foreground">
-              {isTrialExpired
-                ? "Your free trial has ended. Subscribe to keep using Workkind without interruption."
-                : `You're on a free trial. Billing is ${inr(pricePerEmployee)} per employee per month, and adjusts automatically as you add or remove employees.`}
+          {s.seatLimit !== null ? (
+            <div className="max-w-md">
+              <div className="mb-1.5 flex justify-between text-sm">
+                <span>
+                  <span className="font-semibold tabular-nums">{s.employeeCount}</span> of {s.seatLimit} employees
+                </span>
+                <span className={nearlyFull ? "text-warning" : "text-muted-foreground"}>{left === 0 ? "All seats in use" : `${left} seat${left === 1 ? "" : "s"} free`}</span>
+              </div>
+              <Progress value={Math.min(100, (s.employeeCount / s.seatLimit) * 100)} aria-label="Seats in use" />
+            </div>
+          ) : (
+            <p className="text-sm">
+              <span className="font-semibold tabular-nums">{s.employeeCount}</span> employee{s.employeeCount === 1 ? "" : "s"}
             </p>
           )}
-          {isPastDue && (
+          {s.status === "past_due" ? (
             <Alert variant="destructive">
-              <AlertDescription>Your last payment didn&apos;t go through. Please update your payment method to avoid losing access.</AlertDescription>
+              <AlertTriangle />
+              <AlertDescription>{renewal(s)}</AlertDescription>
             </Alert>
+          ) : (
+            <p className="text-sm text-muted-foreground">{renewal(s)}</p>
+          )}
+          {s.next && (
+            <p className="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+              <CalendarClock className="mt-0.5 size-4 shrink-0 text-primary" />
+              <span>
+                From {fmtDate(s.next.startsAt)}: {s.next.planName}, up to {s.next.seats} employees, {inr(s.next.amount + s.next.gst)} a {s.next.interval}
+                {s.next.gst > 0 && " with GST"}.
+              </span>
+            </p>
+          )}
+          {canManage && s.status === "active" && !s.cancelAtPeriodEnd && s.periodEnd && s.autoRenews && (
+            <div>
+              <ConfirmAction
+                title="Stop renewing?"
+                description={`You keep everything until ${fmtDate(s.periodEnd)}. After that the company is paused; nothing is deleted.`}
+                confirmLabel="Stop renewing"
+                onConfirm={cancel}
+              >
+                <Button variant="outline" size="sm">
+                  Cancel subscription
+                </Button>
+              </ConfirmAction>
+            </div>
           )}
         </CardContent>
-        {canManage && (isTrial || isPastDue || isActive) && (
-          <CardFooter>
-            {(isTrial || isPastDue) && (
-              <Button onClick={subscribe}>
-                <CreditCard /> {isPastDue ? "Retry payment" : "Subscribe now"}
-              </Button>
-            )}
-            {isActive && (
-              <Button variant="outline" onClick={cancel}>
-                Cancel subscription
-              </Button>
-            )}
-          </CardFooter>
-        )}
       </Card>
+
+      <h2 className="mt-2 text-lg font-semibold">{s.plan ? "Change plan or team size" : "Choose a plan"}</h2>
+      {s.legacy && s.status === "active" && <p className="-mt-2 text-sm text-muted-foreground">You keep your current price and features until you choose a plan. A plan starts at your next renewal.</p>}
+      <PlanPicker key={`${s.plan?.id}-${s.plan?.seats}-${s.plan?.interval}`} status={s} canBuy={canManage} />
 
       <div>
         <h2 className="mb-3 text-lg font-semibold">Billing history</h2>
@@ -112,29 +133,21 @@ export function BillingView() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>
-                  <TableHead>Employees</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead>For</TableHead>
+                  <TableHead className="text-right">GST</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="w-12" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {invoices.map((inv) => (
                   <TableRow key={inv.id}>
                     <TableCell>{fmtDate(inv.created_at)}</TableCell>
-                    <TableCell>{inv.employee_count}</TableCell>
+                    <TableCell>{inv.description ?? `${inv.employee_count} employees`}</TableCell>
+                    <TableCell className="text-right tabular-nums">{Number(inv.gst_amount ?? 0) > 0 ? inr(inv.gst_amount) : "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{inr(inv.amount)}</TableCell>
                     <TableCell>
                       <StatusBadge status={inv.status} />
-                    </TableCell>
-                    <TableCell>
-                      {inv.razorpay_invoice_id && (
-                        <Button variant="ghost" size="icon-sm" asChild>
-                          <a href={`https://dashboard.razorpay.com/app/invoices/${inv.razorpay_invoice_id}`} target="_blank" rel="noreferrer" aria-label="Open invoice in Razorpay">
-                            <ExternalLink />
-                          </a>
-                        </Button>
-                      )}
                     </TableCell>
                   </TableRow>
                 ))}

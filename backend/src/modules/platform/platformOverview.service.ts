@@ -18,7 +18,7 @@ export async function platformOverview() {
     db.select({ n: sql<number>`count(distinct ${companyMembers.user_id})::int` }).from(companyMembers),
     db.select({ n: sql<number>`count(distinct ${userSessions.user_id})::int` }).from(userSessions).where(gt(userSessions.last_activity_at, since30)),
     db
-      .select({ status: subscriptions.status, quantity: subscriptions.quantity, price: subscriptions.price_per_employee })
+      .select({ status: subscriptions.status, monthly: subscriptions.monthly_amount })
       .from(subscriptions),
     db
       .select({ month: sql<string>`to_char(date_trunc('month', ${companies.created_at}), 'YYYY-MM')`, n: sql<number>`count(*)::int` })
@@ -65,7 +65,7 @@ export async function platformOverview() {
       pastDue: subs.filter((s) => s.status === "past_due").length,
       cancelled: subs.filter((s) => s.status === "cancelled").length,
       // Monthly revenue from paying companies: seats × price per employee
-      mrr: Math.round(paying.reduce((sum, s) => sum + s.quantity * Number(s.price), 0) * 100) / 100,
+      mrr: Math.round(paying.reduce((sum, s) => sum + Number(s.monthly), 0) * 100) / 100,
     },
     growth,
     toReview,

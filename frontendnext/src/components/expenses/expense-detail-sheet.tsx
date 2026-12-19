@@ -139,7 +139,7 @@ export function ExpenseDetailSheet({ target, onClose, onChanged }: { target: Tar
                 <div className="divide-y rounded-lg border px-3">
                   <Row label="Purpose" value={data.a.purpose} />
                   <Row label="Needed by" value={data.a.expected_date && fmtDate(data.a.expected_date)} />
-                  <Row label="Bank" value={[data.a.bank_name, data.a.ifsc, data.a.account_number && `A/c ${data.a.account_number}`].filter(Boolean).join(" · ")} />
+                  {(data.a.bank_name || data.a.ifsc || data.a.account_number) && <Row label="Bank" value={[data.a.bank_name, data.a.ifsc, data.a.account_number && `A/c ${data.a.account_number}`].filter(Boolean).join(" · ")} />}
                   {data.a.loan_id && <Row label="Recovery" value="From salary (Payroll → Loans & advances)" />}
                 </div>
               )}

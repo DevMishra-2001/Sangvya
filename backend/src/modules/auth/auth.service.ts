@@ -1,7 +1,7 @@
 import { MODULE_KEYS } from "../../config/modules.js";
 import bcrypt from "bcryptjs";
 import type { Request, Response } from "express";
-import { teamSize } from "../self/team.service.js";
+import { teamSize } from "../team/teamAccess.js";
 import { clearAuthCookies } from "../../utils/authCookie.js";
 import { ForbiddenError, UnauthorizedError } from "../../utils/httpErrors.js";
 import { findCompany } from "../companies/companies.service.js";
@@ -9,6 +9,7 @@ import { accessFor, disabledModules } from "../pages/access.service.js";
 import { findUserByEmail, findUserById } from "../users/users.service.js";
 import type { LoginInput } from "./auth.schema.js";
 import { publicPlatformInfo } from "../platform/platformSettings.service.js";
+import { subscriptionAccess } from "../../utils/subscriptionAccess.js";
 import { endSession, refreshSession, reissueAccessToken, sessionInfo, startSession } from "./session.service.js";
 
 interface AuthUserRow {
@@ -37,6 +38,8 @@ export async function authPayload<T extends AuthUserRow>(user: T) {
       modules: user.company_id ? MODULE_KEYS.filter((k) => !off.has(k)) : [...MODULE_KEYS],
     },
     company: await currentCompany(user.company_id),
+    // Trial / plan state — when it has run out the app shows only Billing (admins) or a notice
+    subscription: user.company_id ? await subscriptionAccess(user.company_id) : null,
     pages: access.pages,
     session: sessionInfo(),
     // Super Admin's banner and support contact

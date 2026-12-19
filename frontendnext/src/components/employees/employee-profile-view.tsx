@@ -246,6 +246,7 @@ export function EmployeeProfileView({ id }: { id: number }) {
   const canManage = can("employees.manage");
   const canSeePay = canManage || can("payroll.view");
   const canAssets = can("assets.manage");
+  const canOnboard = can("onboarding.manage");
   const canLetters = can("letters.manage");
   const me = useAuthStore((s) => s.user);
   const list = useEmployeesStore((s) => s.list);
@@ -368,9 +369,11 @@ export function EmployeeProfileView({ id }: { id: number }) {
         </div>
         {canManage && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setLinkOpen(true)}>
-              <Link2 /> Onboarding link
-            </Button>
+            {canOnboard && (
+              <Button variant="outline" onClick={() => setLinkOpen(true)}>
+                <Link2 /> Onboarding link
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setEditOpen(true)}>
               <Pencil /> Edit
             </Button>
@@ -615,7 +618,7 @@ export function EmployeeProfileView({ id }: { id: number }) {
           employee={e}
         />
       )}
-      {canManage && (
+      {canOnboard && (
         <OnboardingLinkDialog
           open={linkOpen}
           onOpenChange={setLinkOpen}

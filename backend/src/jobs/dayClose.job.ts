@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../config/db.js";
 import { attendance } from "../db/schema.js";
 import { getAttendanceSettings, type AttendanceSettings } from "../modules/attendance/attendanceSettings.service.js";
+import { disabledModules } from "../modules/pages/access.service.js";
 import { notify } from "../modules/notifications/notify.js";
 import { trackJob } from "./trackJob.js";
 import { formatMinutes, localDate, localTime, summarize, zonedDateTime, type DaySummary } from "../utils/workday.js";
@@ -88,6 +89,11 @@ export async function closeFinishedDays() {
   const settingsCache = new Map<number, AttendanceSettings>();
   for (const found of days) {
     try {
+      // Left over from before the module went: close it quietly
+      if ((await disabledModules(found.company_id)).has("attendance")) {
+        await markDayClosed(found.id);
+        continue;
+      }
       const a = settingsCache.get(found.company_id) ?? (await getAttendanceSettings(found.company_id));
       settingsCache.set(found.company_id, a);
       const breaks = (await breaksFor(found.company_id, [found.id]))[found.id] || [];

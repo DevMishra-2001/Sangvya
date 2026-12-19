@@ -2,6 +2,7 @@ import { app } from "./app.js";
 import { connectDB, pool } from "./config/db.js";
 import { env } from "./config/env.js";
 import { loadPlatformSettings } from "./modules/platform/platformSettings.service.js";
+import { startBillingJob } from "./jobs/billing.job.js";
 import { startDayCloseJob } from "./jobs/dayClose.job.js";
 import { startEmployeeExitJob } from "./jobs/employeeExit.job.js";
 import { startProbationReminderJob } from "./jobs/probation.job.js";
@@ -29,6 +30,8 @@ async function startServer() {
   const stopNotificationCleanupJob = env.NODE_ENV !== "test" ? startNotificationCleanupJob() : () => {};
   const stopTicketAutoCloseJob = env.NODE_ENV !== "test" ? startTicketAutoCloseJob() : () => {};
 
+  const stopBillingJob = env.NODE_ENV !== "test" ? startBillingJob() : () => {};
+
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}. Shutting down gracefully...`);
     stopDayCloseJob();
@@ -36,6 +39,7 @@ async function startServer() {
     stopProbationJob();
     stopNotificationCleanupJob();
     stopTicketAutoCloseJob();
+    stopBillingJob();
     server.close(() => {
       pool.end().finally(() => process.exit(0));
     });

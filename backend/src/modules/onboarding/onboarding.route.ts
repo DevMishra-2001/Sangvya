@@ -13,7 +13,7 @@ import { createLink, linkStatus, openForm, revokeLink, saveForm, submitForm, upl
 
 // HR: /api/employees/:id/onboarding-link
 export const onboardingLinkRoutes = Router({ mergeParams: true });
-onboardingLinkRoutes.use(authenticate, scopeToCompany, requirePermission("employees.manage"));
+onboardingLinkRoutes.use(authenticate, scopeToCompany, requirePermission("onboarding.manage"));
 onboardingLinkRoutes.get("/", validate({ params: idParams }), asyncHandler(async (req, res) => res.json(await linkStatus(tenant(req).companyId, Number(req.params.id)))));
 onboardingLinkRoutes.post(
   "/",

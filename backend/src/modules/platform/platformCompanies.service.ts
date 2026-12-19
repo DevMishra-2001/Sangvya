@@ -1,7 +1,9 @@
 // Super Admin: every company on the platform — who owns it, how big it is, its trial / subscription, and its verification and account status.
+import { billingChanged } from "../billing/checkout.service.js";
+import { syncSubscriptionQuantity } from "../billing/billing.service.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../../config/db.js";
-import { companies, companyMembers, subscriptions, users } from "../../db/schema.js";
+import { companies, companyMembers, companyModules, plans, subscriptions, users } from "../../db/schema.js";
 import { localDate } from "../../utils/workday.js";
 import { requestOtp } from "../auth/passwordReset.service.js";
 import { forgetCompanyStatus } from "../../utils/companyStatus.js";
@@ -62,7 +64,19 @@ const summaryColumns = {
   subscription_status: subscriptions.status,
   trial_ends_at: subscriptions.trial_ends_at,
   current_period_end: subscriptions.current_period_end,
+  pricing_mode: subscriptions.pricing_mode,
   price_per_employee: subscriptions.price_per_employee,
+  min_monthly: subscriptions.min_monthly,
+  plan_id: subscriptions.plan_id,
+  plan_name: sql<string | null>`(select p.name from plans p where p.id = ${subscriptions.plan_id})`,
+  paid_seats: subscriptions.paid_seats,
+  trial_seats: subscriptions.trial_seats,
+  discount_percent: subscriptions.discount_percent,
+  billing_interval: subscriptions.billing_interval,
+  cancel_at_period_end: subscriptions.cancel_at_period_end,
+  has_autopay: sql<boolean>`(${subscriptions.razorpay_subscription_id} is not null)`,
+  price_slabs: subscriptions.price_slabs,
+  monthly_amount: subscriptions.monthly_amount,
   seats: subscriptions.quantity,
   active_users_7d: activeUsers7d,
   last_active_at: lastActiveAt,
@@ -103,7 +117,19 @@ export async function getPlatformCompany(id: number) {
       subscription_status: subscriptions.status,
       trial_ends_at: subscriptions.trial_ends_at,
       current_period_end: subscriptions.current_period_end,
+      pricing_mode: subscriptions.pricing_mode,
       price_per_employee: subscriptions.price_per_employee,
+  min_monthly: subscriptions.min_monthly,
+  plan_id: subscriptions.plan_id,
+  plan_name: sql<string | null>`(select p.name from plans p where p.id = ${subscriptions.plan_id})`,
+  paid_seats: subscriptions.paid_seats,
+  trial_seats: subscriptions.trial_seats,
+  discount_percent: subscriptions.discount_percent,
+  billing_interval: subscriptions.billing_interval,
+  cancel_at_period_end: subscriptions.cancel_at_period_end,
+  has_autopay: sql<boolean>`(${subscriptions.razorpay_subscription_id} is not null)`,
+      price_slabs: subscriptions.price_slabs,
+      monthly_amount: subscriptions.monthly_amount,
       seats: subscriptions.quantity,
       active_users_7d: activeUsers7d,
       last_active_at: lastActiveAt,
@@ -141,11 +167,69 @@ export async function setSubscription(actor: Express.AuthUser, id: number, input
     set.trial_ends_at = new Date(`${input.trialEndsOn}T23:59:59+05:30`);
     changes.push(`trial ends ${input.trialEndsOn}`);
   }
+  const oldPricing = input.pricingMode !== undefined || input.pricePerEmployee !== undefined || input.minMonthly !== undefined || input.slabs !== undefined;
+  if (oldPricing && (sub.plan_id || sub.status === "trial")) throw new BadRequestError("This company is priced by its plan — use a discount, or give it a plan by hand");
+  if (input.discountPercent !== undefined) {
+    set.discount_percent = input.discountPercent;
+    changes.push(input.discountPercent ? `${input.discountPercent}% discount on its next purchase` : "no discount");
+  }
+  if (input.trialSeats !== undefined) {
+    set.trial_seats = input.trialSeats;
+    changes.push(input.trialSeats ? `trial for up to ${input.trialSeats} employees` : "the usual trial size");
+  }
+  if (input.manual) {
+    const m = input.manual;
+    // A live autopay would keep charging on top of this
+    if (sub.razorpay_subscription_id && sub.status !== "cancelled" && !sub.cancel_at_period_end) throw new BadRequestError("This company pays by autopay. It has to cancel that first, or it would pay twice");
+    if (sub.next_razorpay_subscription_id) throw new BadRequestError("This company has an approved autopay waiting to start. It has to cancel that first");
+    const [plan] = await db.select().from(plans).where(eq(plans.id, m.planId));
+    if (!plan) throw new BadRequestError("Pick a plan");
+    const until = new Date(`${m.paidUntil}T23:59:59+05:30`);
+    if (until.getTime() < Date.now()) throw new BadRequestError("The paid-until date must be in the future");
+    const base = Math.round(m.amount * 100);
+    Object.assign(set, {
+      plan_id: plan.id,
+      plan_modules: plan.modules,
+      status: "active",
+      pricing_mode: "per_employee",
+      price_per_employee: plan.rate,
+      min_monthly: plan.min_amount,
+      included_seats: plan.included_seats,
+      band_prices: plan.band_prices,
+      billing_interval: "month",
+      paid_seats: m.seats,
+      cycle_base_paise: base,
+      monthly_amount: String(m.amount),
+      current_period_start: new Date(),
+      current_period_end: until,
+      razorpay_subscription_id: null,
+      next_checkout_id: null,
+      cancel_at_period_end: false,
+      revision: sub.revision + 1,
+    });
+    if (!sub.plan_id) await db.delete(companyModules).where(eq(companyModules.company_id, id));
+    changes.push(`${plan.name} for ${m.seats} employees at ₹${m.amount} a month, paid by hand until ${m.paidUntil}`);
+  }
+  if (input.pricingMode !== undefined) {
+    set.pricing_mode = input.pricingMode;
+    changes.push(input.pricingMode === "slab" ? "priced by headcount band" : "priced per employee");
+  }
   if (input.pricePerEmployee !== undefined) {
     set.price_per_employee = String(input.pricePerEmployee);
     changes.push(`price ₹${input.pricePerEmployee}/employee`);
   }
+  if (input.minMonthly !== undefined) {
+    set.min_monthly = String(input.minMonthly);
+    changes.push(input.minMonthly ? `minimum ₹${input.minMonthly} a month` : "no monthly minimum");
+  }
+  if (input.slabs !== undefined) {
+    set.price_slabs = input.slabs;
+    changes.push(`bands ${input.slabs.map((b) => `${b.upTo === null ? "above" : `≤${b.upTo}`}: ₹${b.amount}`).join(", ")}`);
+  }
   await db.update(subscriptions).set(set).where(eq(subscriptions.company_id, id));
+  billingChanged(id);
+  // New monthly amount, and the paying company's Razorpay plan for its next charge
+  await syncSubscriptionQuantity(id);
   audit(actor, { action: "company.subscription", companyId: id, target: ["company", id], summary: `${company.name}: ${changes.join(", ")}` });
   return getPlatformCompany(id);
 }

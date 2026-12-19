@@ -6,8 +6,8 @@
 import { asc, eq } from "drizzle-orm";
 import { db } from "../../config/db.js";
 import { BASE_PERMISSIONS, PAGE_PERMISSIONS, PERMISSION_KEYS, ROLE_PERMISSIONS, SUPERADMIN_ROLE, type Permission } from "../../config/permissions.js";
-import { MODULES } from "../../config/modules.js";
-import { appPageRoles, appPages, companyModules, employees, roles, type RoleKey } from "../../db/schema.js";
+import { MODULES, modulesOff } from "../../config/modules.js";
+import { appPageRoles, appPages, companyModules, employees, roles, subscriptions, type RoleKey } from "../../db/schema.js";
 
 export type PageRow = typeof appPages.$inferSelect;
 export type Role = typeof roles.$inferSelect;
@@ -42,17 +42,22 @@ export function clearAccessCache() {
 
 async function loadCache() {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache;
-  const [pages, grantRows, roleRows, offRows] = await Promise.all([
+  const [pages, grantRows, roleRows, overrideRows, subRows] = await Promise.all([
     db.select().from(appPages).orderBy(asc(appPages.sort_order), asc(appPages.id)),
     db.select().from(appPageRoles),
     db.select().from(roles),
-    db.select({ company_id: companyModules.company_id, key: companyModules.module_key }).from(companyModules).where(eq(companyModules.is_enabled, false)),
+    db.select({ company_id: companyModules.company_id, key: companyModules.module_key, on: companyModules.is_enabled }).from(companyModules),
+    db.select({ company_id: subscriptions.company_id, plan_id: subscriptions.plan_id, modules: subscriptions.plan_modules, status: subscriptions.status }).from(subscriptions),
   ]);
-  const offModules = new Map<number, Set<string>>(); // company id → modules switched off
-  for (const r of offRows) {
-    if (!offModules.has(r.company_id)) offModules.set(r.company_id, new Set());
-    offModules.get(r.company_id)!.add(r.key);
+  const overrides = new Map<number, Map<string, boolean>>();
+  for (const r of overrideRows) {
+    if (!overrides.has(r.company_id)) overrides.set(r.company_id, new Map());
+    overrides.get(r.company_id)!.set(r.key, r.on);
   }
+  // company id → modules it doesn't have
+  const offModules = new Map(
+    subRows.map((s) => [s.company_id, modulesOff({ planModules: s.plan_id ? (s.modules ?? []) : null, trial: s.status === "trial", overrides: overrides.get(s.company_id) ?? new Map() })] as const),
+  );
   const grants = new Map<number, Set<number>>(); // role id → page ids
   for (const g of grantRows) {
     if (!grants.has(g.role_id)) grants.set(g.role_id, new Set());
@@ -62,10 +67,10 @@ async function loadCache() {
   return cache;
 }
 
-// Modules switched off for a company (empty = all on)
+// Modules this company doesn't have
 export async function disabledModules(companyId: number | null | undefined) {
   if (!companyId) return new Set<string>();
-  return (await loadCache()).offModules.get(companyId) ?? new Set<string>();
+  return (await loadCache()).offModules.get(companyId) ?? modulesOff({ planModules: null, trial: true, overrides: new Map() }); // just created, not in the cache yet: on trial
 }
 
 export async function roleByKey(key: RoleKey) {

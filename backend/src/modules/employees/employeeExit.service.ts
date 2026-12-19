@@ -8,6 +8,7 @@ import { BadRequestError, ForbiddenError } from "../../utils/httpErrors.js";
 import { localDate } from "../../utils/workday.js";
 import { revokeAllSessionsForUser } from "../auth/session.service.js";
 import { syncSubscriptionQuantity } from "../billing/billing.service.js";
+import { withSeats } from "../billing/seats.service.js";
 import { dropExitRecord, ensureExitRecord } from "../exits/exitRecord.js";
 import type { ExitInput } from "./employees.schema.js";
 import { getEmployeeById, type Employee } from "./employees.service.js";
@@ -99,10 +100,12 @@ export async function rehire(companyId: number, actor: Express.AuthUser, id: num
   const employee = await getEmployeeById(companyId, id);
   if (employee.status !== "exited") throw new BadRequestError(`${employee.name} hasn't left`);
   await assertCanAct(actor, employee);
-  await db
-    .update(employees)
-    .set({ status: "active", exit_date: null, exit_reason: null, exit_notes: null, exited_at: null, ...stamp.updated(actor) })
-    .where(and(eq(employees.company_id, companyId), eq(employees.id, id)));
+  await withSeats(companyId, 1, (tx) =>
+    tx
+      .update(employees)
+      .set({ status: "active", exit_date: null, exit_reason: null, exit_notes: null, exited_at: null, ...stamp.updated(actor) })
+      .where(and(eq(employees.company_id, companyId), eq(employees.id, id), eq(employees.status, "exited"))),
+  );
   await dropExitRecord(companyId, id);
   await syncSubscriptionQuantity(companyId);
   audit(actor, { companyId, action: "employee.rehired", target: ["employee", id], summary: `Rehired ${employee.name}` });

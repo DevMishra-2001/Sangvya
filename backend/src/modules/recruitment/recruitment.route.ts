@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../../config/db.js";
 import { users } from "../../db/schema.js";
 import { authenticate, requirePermission } from "../../middlewares/auth.middleware.js";
+import { requireModule } from "../../middlewares/module.middleware.js";
 import { scopeToCompany } from "../../middlewares/tenant.middleware.js";
 import { validate } from "../../middlewares/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
@@ -53,7 +54,7 @@ import {
 } from "./recruitment.service.js";
 
 const router = Router();
-router.use(authenticate, scopeToCompany);
+router.use(authenticate, scopeToCompany, requireModule("recruitment"));
 
 const cid = (req: Parameters<typeof tenant>[0]) => tenant(req).companyId;
 const id = (req: { params: Record<string, string> }) => Number(req.params.id);

@@ -32,9 +32,7 @@ const envSchema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
-  RAZORPAY_PLAN_ID: z.string().optional(),
 
-  PRICE_PER_EMPLOYEE: num(15),
   TRIAL_DAYS: num(14),
 
   // Attendance rules

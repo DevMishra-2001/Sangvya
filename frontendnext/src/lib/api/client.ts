@@ -53,6 +53,18 @@ export function onCompanySuspended(handler: () => void) {
   companySuspendedHandler = handler;
 }
 
+// Registered by the app shell: the company's trial / plan has run out
+let subscriptionEndedHandler: () => void = () => {};
+export function onSubscriptionEnded(handler: () => void) {
+  subscriptionEndedHandler = handler;
+}
+
+// Registered by the app shell: no paid seat is free for the person being added
+let seatsFullHandler: (s: { limit: number; used: number; adding: number }) => void = () => {};
+export function onSeatsFull(handler: typeof seatsFullHandler) {
+  seatsFullHandler = handler;
+}
+
 // ---- Refresh (single flight: parallel requests share one refresh call) ----
 let refreshing: Promise<unknown> | null = null;
 export function refreshSession() {
@@ -80,6 +92,15 @@ api.interceptors.response.use(
 
     if (response?.status === 403 && response.data?.code === "COMPANY_SUSPENDED") {
       companySuspendedHandler();
+      return Promise.reject(err);
+    }
+    if (response?.status === 402 && response.data?.code === "SUBSCRIPTION_EXPIRED") {
+      subscriptionEndedHandler();
+      return Promise.reject(err);
+    }
+    if (response?.status === 402 && response.data?.code === "SEATS_FULL") {
+      const n = (field: string) => Number(response.data.details?.find((d) => d.field === field)?.message ?? 0);
+      seatsFullHandler({ limit: n("limit"), used: n("used"), adding: Math.max(1, n("adding")) });
       return Promise.reject(err);
     }
     if (response?.status === 409 && response.data?.code === "SESSION_CHANGED") {

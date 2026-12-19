@@ -5,12 +5,14 @@ import { useState } from "react";
 import { KeyRound, Save } from "lucide-react";
 import { DatePicker } from "@/components/common/date-picker";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { run } from "@/lib/api/run";
+import { priceText } from "./price-text";
 import { fmtDate, inr, isoDate, timeAgo } from "@/lib/format";
 import { platformCompaniesService, type CompanyDetailResponse } from "@/lib/services/platform-companies";
+import { CompanyPlan } from "./company-plan";
+import { CompanyPricing } from "./company-pricing";
 import { usePlatformCompaniesStore } from "@/stores/platform-companies-store";
 
 const title = (t: string) => <h3 className="mb-1.5 text-2xs font-semibold tracking-wider text-muted-foreground uppercase">{t}</h3>;
@@ -30,7 +32,6 @@ export function CompanyAccountPanel({ data, onChange }: { data: CompanyDetailRes
   const reloadList = usePlatformCompaniesStore((s) => s.load);
   const trialEnd = c.trial_ends_at ? isoDate(new Date(c.trial_ends_at)) : isoDate(new Date());
   const [newEnd, setNewEnd] = useState(trialEnd);
-  const [price, setPrice] = useState(String(Number(c.price_per_employee ?? 0)));
   const [notes, setNotes] = useState(c.admin_notes ?? "");
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -49,7 +50,7 @@ export function CompanyAccountPanel({ data, onChange }: { data: CompanyDetailRes
     setBusy(null);
   }
 
-  const monthly = Number(c.price_per_employee ?? 0) * (c.seats ?? 0);
+  const monthly = Number(c.monthly_amount ?? 0);
 
   return (
     <>
@@ -71,8 +72,9 @@ export function CompanyAccountPanel({ data, onChange }: { data: CompanyDetailRes
           <p>
             <span className="font-medium capitalize">{c.subscription_status?.replace("_", " ") ?? "No plan"}</span>
             {c.subscription_status === "trial" && c.trial_ends_at && ` · trial ends ${fmtDate(c.trial_ends_at)}`}
-            {c.subscription_status === "active" && ` · ${c.seats} employees × ${inr(Number(c.price_per_employee))} = ${inr(monthly)}/month`}
-            {c.current_period_end && c.subscription_status === "active" && ` · renews ${fmtDate(c.current_period_end)}`}
+            {c.plan_name && ` · ${c.plan_name}, ${c.seats} of ${c.paid_seats} employees, ${inr(monthly)}/month before GST${c.has_autopay ? "" : ", no autopay"}${c.cancel_at_period_end ? ", won't renew" : ""}`}
+            {c.subscription_status === "active" && !c.plan_id && (c.pricing_mode === "slab" ? ` · ${c.seats} employees, slab price ${inr(monthly)}/month` : ` · ${priceText(c)} = ${inr(monthly)}/month`)}
+            {c.current_period_end && c.subscription_status === "active" && ` · ${c.cancel_at_period_end || (c.plan_id && !c.has_autopay) ? "until" : "renews"} ${fmtDate(c.current_period_end)}`}
           </p>
 
           {c.subscription_status === "trial" && (
@@ -90,18 +92,23 @@ export function CompanyAccountPanel({ data, onChange }: { data: CompanyDetailRes
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground">Price per employee (₹)</span>
-            <Input type="number" min={0} step="0.5" value={price} onChange={(e) => setPrice(e.target.value)} className="h-8 w-24" aria-label="Price per employee" />
-            <Button
-              size="sm"
-              disabled={busy !== null || price === "" || Number(price) === Number(c.price_per_employee ?? 0)}
-              onClick={() => save("price", () => platformCompaniesService.setSubscription(c.id, { pricePerEmployee: Number(price) }), "Price updated")}
-            >
-              {busy === "price" && <Spinner />} Save
-            </Button>
-          </div>
-          {c.subscription_status === "active" && <p className="text-xs text-muted-foreground">A paying company is charged by its Razorpay plan — change the plan in Razorpay too.</p>}
+          <CompanyPlan c={c} busy={busy} onSave={(key, body, done) => save(key, () => platformCompaniesService.setSubscription(c.id, body), done)} />
+
+          {/* Companies from before plans keep their old pricing until they pick one */}
+          {!c.plan_id && c.subscription_status !== "trial" && (
+            <>
+              <CompanyPricing
+                mode={c.pricing_mode ?? "per_employee"}
+                price={Number(c.price_per_employee ?? 0)}
+                min={Number(c.min_monthly ?? 0)}
+                slabs={c.price_slabs ?? []}
+                employees={c.employee_count}
+                busy={busy === "price"}
+                onSave={(input) => save("price", () => platformCompaniesService.setSubscription(c.id, input), "Pricing saved")}
+              />
+              {c.subscription_status === "active" && <p className="text-xs text-muted-foreground">Check Razorpay after changing a paying company&apos;s price: UPI and bank mandates can&apos;t be changed (domestic cards may not be either), so the old amount is charged until they subscribe again.</p>}
+            </>
+          )}
         </div>
       </section>
 

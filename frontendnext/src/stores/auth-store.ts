@@ -10,7 +10,7 @@ import { settingsService } from "@/lib/services/settings";
 import { broadcast } from "@/lib/session/activity";
 import type { CompanyInput } from "@/lib/schemas/company";
 import { companiesService } from "@/lib/services/companies";
-import type { AppPage, AuthResponse, Company, Id, PlatformInfo, SessionInfo, User } from "@/lib/types";
+import type { AppPage, AuthResponse, Company, Id, PlatformInfo, SessionInfo, SubscriptionAccess, User } from "@/lib/types";
 import { useNotificationsStore } from "./notifications-store";
 
 interface AuthState {
@@ -21,6 +21,7 @@ interface AuthState {
   checked: boolean; // has the startup /auth/me check finished?
   session: SessionInfo;
   platform: PlatformInfo | null;
+  subscription: SubscriptionAccess | null; // the current company's trial / plan
   loadMe: () => Promise<void>;
   login: (input: LoginInput) => Promise<boolean>;
   // Activation link: set my password and log in. Returns the invited company name (to pre-fill setup).
@@ -39,7 +40,7 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set, get) => {
   const signedIn = (data: AuthResponse) => {
     setSessionUser(data.user.id);
-    set({ user: data.user, company: data.company, pages: data.pages ?? [], session: data.session, platform: data.platform ?? null, checked: true });
+    set({ user: data.user, company: data.company, pages: data.pages ?? [], session: data.session, platform: data.platform ?? null, subscription: data.subscription ?? null, checked: true });
   };
 
   return {
@@ -49,6 +50,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
     checked: false,
     session: { accessTtlMin: 5, idleMin: 20 },
     platform: null,
+    subscription: null,
 
     async loadMe() {
       const result = await run(authService.me, { silent: true });
@@ -145,5 +147,5 @@ export function useUser(): User {
 }
 
 // Is this module on for my company? (switched-off modules leave no trace: menu, header, dashboard)
-export const useModule = (key: "attendance" | "leave" | "payroll" | "recruitment" | "performance") =>
+export const useModule = (key: "attendance" | "leave" | "payroll" | "recruitment" | "performance" | "expense" | "tickets" | "letters" | "onboarding" | "exits" | "probation" | "assets") =>
   useAuthStore((s) => s.user?.modules?.includes(key) ?? true);

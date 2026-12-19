@@ -17,12 +17,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { run } from "@/lib/api/run";
 import { fmtDate, inr, isoDate, toMonth } from "@/lib/format";
 import { expensesService, type Attachment, type ExpenseRow } from "@/lib/services/expenses";
-import { useUser } from "@/stores/auth-store";
+import { useUser, useModule } from "@/stores/auth-store";
 import { BalanceStrip, BillPicker, STATUS } from "./expense-shared";
 
 const EMPTY = { advanceType: "tada", amount: "", purpose: "", ifsc: "", accountNumber: "", bankName: "", expectedDate: "" };
 
 export function AdvanceRequestView() {
+  const payrollOn = useModule("payroll");
   const user = useUser();
   const [f, setF] = useState(EMPTY);
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -93,7 +94,7 @@ export function AdvanceRequestView() {
               onValueChange={set("advanceType")}
               options={[
                 { value: "tada", label: "Against TA/DA" },
-                { value: "salary", label: "Against Salary" },
+                ...(payrollOn ? [{ value: "salary", label: "Against Salary" }] : []), // recovered through payroll
               ]}
             />
           </FormField>

@@ -32,6 +32,7 @@ import {
   NotFoundError,
 } from "../../utils/httpErrors.js";
 import { syncSubscriptionQuantity } from "../billing/billing.service.js";
+import { withSeats } from "../billing/seats.service.js";
 import {
   assertDepartmentUsable,
   findOrCreateDepartment,
@@ -155,33 +156,51 @@ export async function findEmployeeWithManager(companyId: number, id: number) {
   return row;
 }
 
-// Inserts the employee and keeps billing in step with the new headcount
+// Inserts the employee if a paid seat is free, and keeps billing in step with the new headcount
 export async function insertEmployee(
   companyId: number,
   values: Omit<typeof employees.$inferInsert, "company_id">,
 ) {
-  const [created] = await db
-    .insert(employees)
-    .values({ ...values, company_id: companyId })
-    .returning({ id: employees.id });
-  // Billing is per-employee, so headcount changes must reach the subscription
+  const [created] = await withSeats(companyId, 1, (tx) =>
+    tx
+      .insert(employees)
+      .values({ ...values, company_id: companyId })
+      .returning({ id: employees.id }),
+  );
   await syncSubscriptionQuantity(companyId);
   return getEmployeeById(companyId, created.id);
 }
 
 // ---- Employees page ----
 
-// The "reports to" manager must be another employee of this same company.
+// The "reports to" manager must be a current employee of this company, and not someone below this employee
+// (A → B → A would leave both without anyone above them). An exited manager already set can stay until changed.
 async function assertValidManager(
   companyId: number,
   managerId: number | null | undefined,
-  employeeId: number | null = null,
+  employee: { id: number; manager_id: number | null } | null = null,
 ) {
-  if (!managerId) return;
-  if (managerId === employeeId)
+  if (!managerId || managerId === employee?.manager_id) return;
+  if (managerId === employee?.id)
     throw new BadRequestError("An employee can't report to themselves");
-  if (!(await findEmployeeById(companyId, managerId)))
-    throw new BadRequestError("Manager not found");
+  const manager = await findEmployeeById(companyId, managerId);
+  if (!manager) throw new BadRequestError("Manager not found");
+  if (manager.status === "exited")
+    throw new BadRequestError(`${manager.name} has left the company — pick another manager`);
+  if (employee && (await reportsUpTo(companyId, managerId, employee.id)))
+    throw new BadRequestError(`${manager.name} already reports to this employee (directly or through others) — pick another manager`);
+}
+
+// Is `targetId` somewhere above `employeeId`? UNION (not UNION ALL) stops on loops already in the data
+async function reportsUpTo(companyId: number, employeeId: number, targetId: number) {
+  const { rows } = await db.execute(sql`
+    with recursive up as (
+      select id, manager_id from employees where id = ${employeeId} and company_id = ${companyId}
+      union
+      select e.id, e.manager_id from employees e join up on e.id = up.manager_id where e.company_id = ${companyId}
+    )
+    select 1 from up where id = ${targetId} limit 1`);
+  return rows.length > 0;
 }
 
 // Job title: an id from this company's list, or (older clients) a name, added if new
@@ -400,7 +419,7 @@ export async function updateEmployee(
 ) {
   const existing = await getEmployeeById(companyId, id);
   assertDates(input);
-  await assertValidManager(companyId, input.managerId, id);
+  await assertValidManager(companyId, input.managerId, existing);
   // Changing your own role could lock you out — someone above you does it
   if (
     id === actor.employeeId &&

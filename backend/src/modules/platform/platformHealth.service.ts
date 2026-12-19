@@ -9,6 +9,7 @@ const MIN = 60 * 1000;
 // Every job and how often it should run (matches src/jobs)
 const JOBS = [
   { name: "Day close", everyMin: 15, what: "End-of-day attendance alerts" },
+  { name: "Billing sync", everyMin: 30, what: "Renewals and payments, checked with Razorpay" },
   { name: "Employee exits", everyMin: 60, what: "Moves people to exited after their last day" },
   { name: "Probation reminders", everyMin: 6 * 60, what: "Tells HR a week before probation ends" },
   { name: "Cleanup", everyMin: 24 * 60, what: "Removes old notifications and logs" },

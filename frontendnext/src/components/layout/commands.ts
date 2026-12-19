@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { canVisit } from "@/lib/permissions";
 import { useAuthStore } from "@/stores/auth-store";
-import { buildNav, isGroup, pageUrls } from "./nav-items";
+import { buildNav, isGroup, pagesForUser, pageUrls } from "./nav-items";
 
 export interface PageEntry {
   href: string;
@@ -45,11 +45,9 @@ export interface CommandEntry {
 // Pages the user can open, in menu order, with their group name
 export function useMenuPages(): PageEntry[] {
   const pages = useAuthStore((s) => s.pages);
-  const teamSize = useAuthStore((s) => s.user?.team_size ?? 0);
+  const user = useAuthStore((s) => s.user);
   return useMemo(() => {
-    const nav = buildNav(
-      teamSize ? pages : pages.filter((p) => p.slug !== "my-team"),
-    );
+    const nav = buildNav(pagesForUser(pages, user));
     return nav.flatMap((item): PageEntry[] =>
       isGroup(item)
         ? item.children.map((c) => ({
@@ -67,7 +65,7 @@ export function useMenuPages(): PageEntry[] {
             },
           ],
     );
-  }, [pages, teamSize]);
+  }, [pages, user]);
 }
 
 // The first of these URLs the user can open

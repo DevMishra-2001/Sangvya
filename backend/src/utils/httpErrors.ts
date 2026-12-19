@@ -44,6 +44,13 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+// The company's trial or paid plan has run out, or all its paid seats are in use
+export class PaymentRequiredError extends AppError {
+  constructor(message = "Your subscription has ended", code?: string, details?: ErrorDetail[]) {
+    super(message, HttpStatus.PAYMENT_REQUIRED, code, details);
+  }
+}
+
 export class ForbiddenError extends AppError {
   constructor(message = "You don't have permission for this action", code?: string) {
     super(message, HttpStatus.FORBIDDEN, code);

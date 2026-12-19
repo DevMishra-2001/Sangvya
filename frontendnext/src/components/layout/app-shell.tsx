@@ -13,8 +13,11 @@ import { Sidebar } from "./sidebar";
 import { TopNav } from "./top-nav";
 import { PlatformBanner } from "./platform-banner";
 import { CompanySuspended } from "./company-suspended";
+import { SubscriptionEnded } from "./subscription-ended";
 import { ForcePasswordChange } from "@/components/auth/force-password-change";
-import { onCompanySuspended } from "@/lib/api/client";
+import { onCompanySuspended, onSeatsFull, onSubscriptionEnded } from "@/lib/api/client";
+import { SeatsFullDialog } from "@/components/billing/seats-full-dialog";
+import { useBillingStore } from "@/stores/billing-store";
 import { CommandPalette } from "./command-palette";
 import { ShortcutsHelp, useKeyboardShortcuts } from "./keyboard-shortcuts";
 
@@ -67,14 +70,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Suspended by the Super Admin: an API call said so → reload who I am (company.status)
   const company = useAuthStore((s) => s.company);
+  const subscription = useAuthStore((s) => s.subscription);
   useEffect(() => {
     onCompanySuspended(() => void loadMe());
-    return () => onCompanySuspended(() => {});
+    // Trial / plan ran out while the app was open → reload who I am (subscription)
+    onSubscriptionEnded(() => void loadMe());
+    onSeatsFull((s) => useBillingStore.getState().setSeatsFull(s));
+    return () => {
+      onCompanySuspended(() => {});
+      onSubscriptionEnded(() => {});
+      onSeatsFull(() => {});
+    };
   }, [loadMe]);
   if (user?.must_change_password)
     return <ForcePasswordChange name={user.name} />;
   if (user && company?.status === "suspended" && !user.is_superadmin)
     return <CompanySuspended companyName={company.name} />;
+  if (user && company && subscription && !subscription.usable && !user.is_superadmin)
+    return <SubscriptionEnded companyName={company.name} access={subscription} />;
 
   return (
     <div className="flex min-h-screen">
@@ -102,6 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <>
           <CommandPalette />
           <ShortcutsHelp />
+          <SeatsFullDialog />
         </>
       )}
     </div>

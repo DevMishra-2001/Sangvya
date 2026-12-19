@@ -8,7 +8,7 @@ const DAYS = 30;
 
 export async function platformInsights() {
   const [subs] = await rows<{ mrr: string; paying: number; trial: number; past_due: number; cancelled: number; trials_ended: number; converted: number }>(sql`select
-      coalesce(sum(case when status = 'active' then quantity * price_per_employee end), 0)::text as mrr,
+      coalesce(sum(case when status = 'active' then monthly_amount end), 0)::text as mrr,
       count(*) filter (where status = 'active')::int as paying,
       count(*) filter (where status = 'trial')::int as trial,
       count(*) filter (where status = 'past_due')::int as past_due,
@@ -51,7 +51,7 @@ export async function platformInsights() {
       (select count(distinct s.user_id)::int from user_sessions s join company_members m on m.user_id = s.user_id where m.company_id = c.id and s.last_activity_at > now() - interval '7 days') as active_users_7d,
       (select max(s.last_activity_at) from user_sessions s join company_members m on m.user_id = s.user_id where m.company_id = c.id) as last_active_at,
       sub.status as subscription_status, sub.trial_ends_at,
-      (case when sub.status = 'active' then sub.quantity * sub.price_per_employee else 0 end)::text as mrr
+      (case when sub.status = 'active' then sub.monthly_amount else 0 end)::text as mrr
     from companies c left join subscriptions sub on sub.company_id = c.id`);
 
   const now = Date.now();

@@ -1,5 +1,5 @@
 import { api } from "@/lib/api/client";
-import type { AuditEntry, CompanyModule, CompanyStatus, Id, PlatformCompany, PlatformCompanyDetail, PlatformOverview, VerificationStatus } from "@/lib/types";
+import type { AuditEntry, CompanyModule, CompanyStatus, Id, PlatformCompany, PlatformCompanyDetail, PlatformOverview, PriceSlab, PricingMode, VerificationStatus } from "@/lib/types";
 
 export interface PlatformStats {
   total: number;
@@ -25,7 +25,7 @@ export interface CompanyDetailResponse {
 export const platformCompaniesService = {
   list: async () => (await api.get<{ companies: PlatformCompany[]; stats: PlatformStats }>("/platform/companies")).data,
   get: async (id: Id) => (await api.get<CompanyDetailResponse>(`/platform/companies/${id}`)).data,
-  setSubscription: async (id: Id, body: { trialEndsOn?: string; pricePerEmployee?: number }) => (await api.patch<CompanyDetailResponse>(`/platform/companies/${id}/subscription`, body)).data,
+  setSubscription: async (id: Id, body: { trialEndsOn?: string; pricingMode?: PricingMode; pricePerEmployee?: number; minMonthly?: number; slabs?: PriceSlab[]; discountPercent?: number; trialSeats?: number | null; manual?: { planId: Id; seats: number; amount: number; paidUntil: string } }) => (await api.patch<CompanyDetailResponse>(`/platform/companies/${id}/subscription`, body)).data,
   setNotes: async (id: Id, notes: string | null) => (await api.patch<CompanyDetailResponse>(`/platform/companies/${id}/notes`, { notes })).data,
   sendPasswordReset: async (id: Id, userId: Id) => (await api.post<{ sentTo: string }>(`/platform/companies/${id}/password-reset`, { userId })).data,
   setModules: async (id: Id, modules: Record<string, boolean>) =>
@@ -46,9 +46,15 @@ export interface AuditFilters {
 }
 
 export interface PlatformSettings {
-  pricePerEmployee: number;
   trialDays: number;
-  razorpayPlanId: string;
+  trialSeats: number;
+  paymentsEnabled: boolean;
+  graceDays: number;
+  annualMonths: number;
+  seatMode: "bands" | "exact";
+  seatBands: number[];
+  gstEnabled: boolean;
+  gstPercent: number;
   newCompanyModules: string[];
   inviteLinkHours: number;
   sessionIdleMinutes: number;

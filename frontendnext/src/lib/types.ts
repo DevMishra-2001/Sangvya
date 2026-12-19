@@ -169,7 +169,19 @@ export interface PlatformCompany {
   subscription_status: string | null; // trial | active | past_due | cancelled
   trial_ends_at: ISODateTime | null;
   current_period_end: ISODateTime | null;
+  pricing_mode: PricingMode | null;
   price_per_employee: string | null;
+  min_monthly: string | null; // 0 = no minimum
+  price_slabs: PriceSlab[] | null;
+  monthly_amount: string | null;
+  plan_id: Id | null;
+  plan_name: string | null;
+  paid_seats: number | null;
+  trial_seats: number | null;
+  discount_percent: number | null;
+  billing_interval: BillingInterval | null;
+  cancel_at_period_end: boolean | null;
+  has_autopay: boolean | null;
   seats: number | null;
   active_users_7d: number;
   last_active_at: ISODateTime | null;
@@ -219,6 +231,16 @@ export interface AuthResponse {
   pages: AppPage[]; // loaded once with login / me — the sidebar and page guard use it
   session: SessionInfo;
   platform?: PlatformInfo;
+  subscription?: SubscriptionAccess | null;
+}
+
+// Can the company use the app? (trial running / plan paid) — when not, only Billing works
+export interface SubscriptionAccess {
+  usable: boolean;
+  status: string | null;
+  reason: "trial_ended" | "payment_failed" | "cancelled" | null;
+  trialEndsAt: string | null;
+  periodEnd: string | null;
 }
 
 // Super Admin's banner + support contact, sent with login / me
@@ -1016,35 +1038,91 @@ export interface ReviewDetail {
 }
 
 // ---- Billing ----
-export interface Subscription {
-  status: "trial" | "active" | "past_due" | "cancelled";
-  current_period_end: ISODateTime | null;
-  trial_ends_at: ISODateTime | null;
+// per_employee = employees × price; slab = a fixed amount a month for the headcount band
+export type PricingMode = "per_employee" | "slab";
+export interface PriceSlab {
+  upTo: number | null; // null = and above
+  amount: number;
+}
+
+export type BillingInterval = "month" | "year";
+export type BandPrices = Record<string, number>; // a band's own monthly price, by its size
+
+// A plan as offered to this company
+export interface PlanOffer {
+  id: Id;
+  name: string;
+  tagline: string | null;
+  rate: number; // ₹ per employee a month
+  min: number; // ₹ a month
+  includedSeats: number;
+  bandPrices: BandPrices;
+  isPopular: boolean;
+  modules: string[]; // names
 }
 
 export interface BillingStatus {
-  subscription: Subscription;
+  status: "trial" | "active" | "past_due" | "cancelled";
+  access: SubscriptionAccess;
   employeeCount: number;
-  pricePerEmployee: number;
-  monthlyAmount: number;
+  seatLimit: number | null; // null = no limit
   trialDaysLeft: number;
   isTrialExpired: boolean;
+  periodStart: ISODateTime | null;
+  periodEnd: ISODateTime | null;
+  cancelAtPeriodEnd: boolean;
+  discountPercent: number;
+  autoRenews: boolean;
+  plan: { id: Id; name: string; seats: number | null; interval: BillingInterval; rate: number; amount: number } | null;
+  legacy: { monthlyAmount: number } | null; // from before plans
+  next: { planId: Id; planName: string; seats: number; interval: BillingInterval; amount: number; gst: number; startsAt: ISODateTime | null; isChange: boolean } | null;
+  plans: PlanOffer[];
+  seatMode: "bands" | "exact";
+  seatBands: number[];
+  annualMonths: number; // 0 = no yearly plan
+  gstPercent: number;
+  paymentsEnabled: boolean;
+}
+
+export interface CheckoutInput {
+  planId: Id;
+  seats: number;
+  interval: BillingInterval;
+}
+
+// Worked out by the server, in paise
+export interface BillingQuote {
+  kind: "start" | "upgrade" | "later";
+  plan: { id: Id; name: string };
+  seats: number;
+  seatsUsed: number;
+  interval: BillingInterval;
+  discountPercent: number;
+  gstPercent: number;
+  now: { base: number; gst: number; total: number };
+  cycle: { base: number; gst: number; total: number };
+  days: { total: number; left: number } | null;
+  startsAt: ISODateTime | null;
+  upiAvailable: boolean;
+  replacesScheduled: boolean;
+}
+
+export interface CheckoutResponse {
+  free: boolean; // nothing to pay: already applied
+  razorpayKeyId: string | null;
+  razorpaySubscriptionId: string | null;
+  quote: BillingQuote;
 }
 
 export interface Invoice {
   id: Id;
   amount: string;
+  gst_amount: string | null;
+  description: string | null;
   employee_count: number;
   status: "paid" | "failed" | "pending";
   razorpay_invoice_id: string | null;
   created_at: ISODateTime;
-}
-
-export interface SubscribeResponse {
-  razorpaySubscriptionId: string;
-  razorpayKeyId: string;
-  quantity: number;
-  monthlyAmount: number;
 }
 
 // A module the Super Admin can switch on/off for a company
@@ -1053,6 +1131,7 @@ export interface CompanyModule {
   name: string;
   description: string;
   enabled: boolean;
+  exception?: boolean; // the Super Admin's own choice, different from the plan
 }
 
 export interface AuditEntry {

@@ -1,11 +1,15 @@
 import express, { Router } from "express";
 import { authenticate, requirePermission } from "../../middlewares/auth.middleware.js";
 import { scopeToCompany } from "../../middlewares/tenant.middleware.js";
+import { validate } from "../../middlewares/validate.js";
+import { checkoutSchema, verifySchema } from "./billing.schema.js";
 import {
   billingStatusHandler,
   cancelSubscriptionHandler,
   listInvoicesHandler,
-  subscribeHandler,
+  checkoutHandler,
+  quoteHandler,
+  verifyPaymentHandler,
   webhookHandler,
 } from "./billing.controller.js";
 
@@ -21,7 +25,9 @@ router.use(authenticate, scopeToCompany);
 
 router.get("/status", requirePermission("billing.view"), billingStatusHandler);
 router.get("/invoices", requirePermission("billing.view"), listInvoicesHandler);
-router.post("/subscribe", requirePermission("billing.manage"), subscribeHandler);
+router.post("/quote", requirePermission("billing.manage"), validate({ body: checkoutSchema }), quoteHandler);
+router.post("/checkout", requirePermission("billing.manage"), validate({ body: checkoutSchema }), checkoutHandler);
+router.post("/verify", requirePermission("billing.manage"), validate({ body: verifySchema }), verifyPaymentHandler);
 router.post("/cancel", requirePermission("billing.manage"), cancelSubscriptionHandler);
 
 export const billingRoutes = router;

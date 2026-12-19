@@ -1,19 +1,10 @@
-// GET /api/me/team — a manager's team (people whose "Reports to" is me): today's attendance for each, who's on leave, and leave requests waiting for me.
-import { and, count, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+// GET /api/me/team and /api/team/members — a manager's team (people whose "Reports to" is me): today's attendance for each, who's on leave, and leave requests waiting for me.
+import { and, count, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db } from "../../config/db.js";
 import { attendance, attendanceCorrections, departments, designations, employees, leaveRequests } from "../../db/schema.js";
 import { localDate } from "../../utils/workday.js";
 import { disabledModules } from "../pages/access.service.js";
-
-// How many people report to this employee (for the "My team" menu item)
-export async function teamSize(companyId: number | null, employeeId: number | null) {
-  if (!companyId || !employeeId) return 0;
-  const [{ n }] = await db
-    .select({ n: count() })
-    .from(employees)
-    .where(and(eq(employees.company_id, companyId), eq(employees.manager_id, employeeId), ne(employees.status, "exited")));
-  return n;
-}
+import { inTeam } from "./teamAccess.js";
 
 export async function myTeam(companyId: number, employeeId: number) {
   const today = localDate();
@@ -32,7 +23,7 @@ export async function myTeam(companyId: number, employeeId: number) {
     .from(employees)
     .leftJoin(designations, eq(designations.id, employees.designation_id))
     .leftJoin(departments, eq(departments.id, employees.department_id))
-    .where(and(eq(employees.company_id, companyId), eq(employees.manager_id, employeeId), ne(employees.status, "exited")))
+    .where(inTeam(companyId, employeeId))
     .orderBy(employees.name);
   const ids = members.map((m) => m.id);
   if (!ids.length) return { date: today, members: [], pendingLeaves: off.has("leave") ? null : 0, pendingCorrections: off.has("attendance") ? null : 0 };

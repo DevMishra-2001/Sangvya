@@ -13,7 +13,7 @@ export const timestamptz = (name: string) => timestamp(name, { withTimezone: tru
 
 export const createdAt = () => timestamptz("created_at").defaultNow();
 
-export function fk(table: string, column: PgColumn, references: PgColumn, onDelete: "cascade" | "set null") {
+export function fk(table: string, column: PgColumn, references: PgColumn, onDelete: "cascade" | "set null" | "restrict") {
   return foreignKey({
     name: `${table}_${column.name}_fkey`,
     columns: [column],

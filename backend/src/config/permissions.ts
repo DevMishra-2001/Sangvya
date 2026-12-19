@@ -18,6 +18,7 @@ export const PERMISSION_KEYS = [
   "assets.manage",
   "probation.manage",
   "exits.manage",
+  "onboarding.manage",
   "dashboard.company",
   "designations.manage",
   "departments.manage",
@@ -29,6 +30,7 @@ export const PERMISSION_KEYS = [
   "platform.audit",
   "platform.overview",
   "platform.settings",
+  "platform.plans",
   "platform.insights",
   "platform.health",
   "platform.broadcast",
@@ -90,7 +92,7 @@ export const BASE_PERMISSIONS: Permission[] = [
 // What opening a page lets you do in the API. Keys are Page Master slugs; pages
 // not listed (dashboard, tickets, my-attendance…) only need the base permissions.
 export const PAGE_PERMISSIONS: Record<string, Permission[]> = {
-  employees: ["employees.view", "employees.manage"],
+  employees: ["employees.view", "employees.manage", "onboarding.manage"],
   "org-chart": ["org.view"],
   assets: ["assets.manage", "employees.view"],
   probation: ["probation.manage", "employees.view"],
@@ -105,6 +107,7 @@ export const PAGE_PERMISSIONS: Record<string, Permission[]> = {
   "audit-log": ["platform.audit"],
   "platform-dashboard": ["platform.overview"],
   "platform-settings": ["platform.settings"],
+  "platform-plans": ["platform.plans"],
   "platform-insights": ["platform.insights"],
   "platform-health": ["platform.health"],
   "platform-broadcast": ["platform.broadcast"],

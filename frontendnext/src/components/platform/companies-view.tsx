@@ -26,6 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { priceText } from "./price-text";
 import { fmtDate, inr, timeAgo } from "@/lib/format";
 import type { Id, PlatformCompany } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -95,9 +96,9 @@ function Plan({ c }: { c: PlatformCompany }) {
   if (c.subscription_status === "active") {
     return (
       <span className="text-sm">
-        Paying · {inr(Number(c.price_per_employee ?? 0) * (c.seats ?? 0))}/mo
+        Paying · {inr(Number(c.monthly_amount ?? 0))}/mo
         <span className="block text-xs text-muted-foreground">
-          {c.seats} × {inr(Number(c.price_per_employee ?? 0))}
+          {c.plan_name ? `${c.plan_name} · ${c.seats} of ${c.paid_seats} employees` : c.pricing_mode === "slab" ? `${c.seats} employees · slab price` : priceText(c)}
         </span>
       </span>
     );

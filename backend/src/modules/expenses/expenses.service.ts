@@ -2,6 +2,7 @@
 // TA/DA balance = TA/DA advances paid − approved expenses + reimbursements paid (negative = the company owes the employee).
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "../../config/db.js";
+import { disabledModules } from "../pages/access.service.js";
 import { env } from "../../config/env.js";
 import { getImageKit } from "../../config/imagekit.js";
 import { departments, employeePrivate, employees, expenseAdvances, expenseClaims, expenseTravelLines, users, type Attachment } from "../../db/schema.js";
@@ -73,6 +74,8 @@ export async function myBank(companyId: number, employeeId: number) {
 
 export async function createAdvance(companyId: number, actor: Express.AuthUser, input: AdvanceInput & { attachments?: Attachment[] }) {
   if (!actor.employeeId) throw new ForbiddenError("Your login isn't linked to an employee");
+  // Recovered through payroll, so it needs payroll
+  if (input.advanceType === "salary" && (await disabledModules(companyId)).has("payroll")) throw new BadRequestError("Salary advances need Payroll, which isn't in your company's plan");
   const p = await person(companyId, actor.employeeId);
   const [row] = await db
     .insert(expenseAdvances)
@@ -116,7 +119,9 @@ export async function advanceDetail(companyId: number, actor: Express.AuthUser, 
   const x = await findAdvance(companyId, id);
   mustSee(actor, x.a.employee_id, x.manager_id);
   const [decider] = x.a.decided_by ? await db.select({ name: users.name }).from(users).where(eq(users.id, x.a.decided_by)) : [];
-  return { advance: { ...x.a, employee_name: x.name, decided_by_name: decider?.name ?? null }, can: { decide: canDecide(actor, x.a.employee_id, x.manager_id) && ["pending", "on_hold"].includes(x.a.status), pay: can(actor, "expense.manage") && x.a.status === "approved" } };
+  // Bank details: only the employee and whoever pays (a manager approves without seeing them)
+  const bank = actor.employeeId === x.a.employee_id || can(actor, "expense.manage") ? {} : { ifsc: null, account_number: null, bank_name: null };
+  return { advance: { ...x.a, ...bank, employee_name: x.name, decided_by_name: decider?.name ?? null }, can: { decide: canDecide(actor, x.a.employee_id, x.manager_id) && ["pending", "on_hold"].includes(x.a.status), pay: can(actor, "expense.manage") && x.a.status === "approved" } };
 }
 
 export async function decideAdvance(companyId: number, actor: Express.AuthUser, id: number, input: DecisionInput) {

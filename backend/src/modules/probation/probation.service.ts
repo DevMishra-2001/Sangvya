@@ -3,6 +3,7 @@ import { stamp } from "../../utils/stamp.js";
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "../../config/db.js";
+import { disabledModules } from "../pages/access.service.js";
 import { departments, designations, employees, notifications, probationEvents } from "../../db/schema.js";
 import { audit } from "../../utils/audit.js";
 import { BadRequestError, NotFoundError } from "../../utils/httpErrors.js";
@@ -185,6 +186,7 @@ export async function remindDueProbations() {
     .where(and(inArray(employees.probation_status, [...ACTIVE]), sql`${employees.status} <> 'exited'`, gte(employees.probation_end_date, today), lte(employees.probation_end_date, addDays(today, 7))));
   let sent = 0;
   for (const p of due) {
+    if ((await disabledModules(p.company_id)).has("probation")) continue;
     const [already] = await db
       .select({ id: notifications.id })
       .from(notifications)

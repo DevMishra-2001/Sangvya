@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { authenticate, requirePermission } from "../../middlewares/auth.middleware.js";
+import { requireModule } from "../../middlewares/module.middleware.js";
 import { scopeToCompany } from "../../middlewares/tenant.middleware.js";
 import { validate } from "../../middlewares/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
@@ -10,7 +11,7 @@ import { clearanceSchema, interviewSchema, listQuery, settlementSchema } from ".
 import { completeExitRecord, exitDetail, listExits, saveInterview, saveSettlement, setClearance, settlementEstimate } from "./exits.service.js";
 
 const router = Router();
-router.use(authenticate, scopeToCompany, requirePermission("exits.manage"));
+router.use(authenticate, scopeToCompany, requireModule("exits"), requirePermission("exits.manage"));
 const cid = (req: Parameters<typeof tenant>[0]) => tenant(req).companyId;
 const id = (req: { params: Record<string, string> }) => Number(req.params.id);
 const itemParams = z.object({ id: z.coerce.number().int().positive(), key: z.string().regex(/^[a-z_]{2,30}$/) });
